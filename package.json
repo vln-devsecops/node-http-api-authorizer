@@ -20,7 +20,7 @@
     "lint": "oxlint ."
   },
   "dependencies": {
-    "jose": "^6.2.18"
+    "jose": "^6.2.19"
   },
   "devDependencies": {
     "@types/aws-lambda": "^8.10.164",
