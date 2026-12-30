@@ -3,9 +3,15 @@ import type {
   APIGatewaySimpleAuthorizerWithContextResult,
 } from 'aws-lambda'
 import { isOriginVerified } from './shared/origin-verify'
-import { JwtVerificationError, verifyJwt } from './shared/jwt-verify'
+import {
+  JwtVerificationError,
+  parseAlgorithms,
+  verifyJwt,
+} from './shared/jwt-verify'
 
-type AuthorizerResult = APIGatewaySimpleAuthorizerWithContextResult<Record<string, string>>
+type AuthorizerResult = APIGatewaySimpleAuthorizerWithContextResult<
+  Record<string, string>
+>
 
 function requireEnv(key: string): string {
   const value = process.env[key]
@@ -34,7 +40,10 @@ function unauthorized(): AuthorizerResult {
  * (of limited use against a Cognito-issued access token, which can only
  * ever set `aud` to its own app client ID -- see node-vlinder-auth#142);
  * JWT_RESOURCE checks a custom `resource` claim, for distinguishing which
- * downstream API a token is meant for when `aud` can't.
+ * downstream API a token is meant for when `aud` can't. JWT_TOKEN_USE
+ * checks the `token_use` claim (`access` against Cognito, so an ID token is
+ * refused), and JWT_ALGORITHMS is the comma-separated list of accepted
+ * signing algorithms, `RS256` when unset.
  */
 export async function handler(
   event: APIGatewayRequestAuthorizerEventV2,
@@ -48,7 +57,9 @@ export async function handler(
   }
 
   const authHeader = event.headers?.['authorization']
-  const token = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length) : undefined
+  const token = authHeader?.startsWith('Bearer ')
+    ? authHeader.slice('Bearer '.length)
+    : undefined
   if (!token) {
     return unauthorized()
   }
@@ -58,7 +69,11 @@ export async function handler(
       issuerUrl: requireEnv('JWT_ISSUER_URL'),
       audience: process.env['JWT_AUDIENCE'],
       resource: process.env['JWT_RESOURCE'],
-      forwardClaims: requireEnv('JWT_FORWARD_CLAIMS').split(',').filter(Boolean),
+      tokenUse: process.env['JWT_TOKEN_USE'],
+      algorithms: parseAlgorithms(process.env['JWT_ALGORITHMS']),
+      forwardClaims: requireEnv('JWT_FORWARD_CLAIMS')
+        .split(',')
+        .filter(Boolean),
     })
     return { isAuthorized: true, context }
   } catch (error) {
