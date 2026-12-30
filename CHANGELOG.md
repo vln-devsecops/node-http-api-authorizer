@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/vln-devsecops/node-http-api-authorizer/compare/v1.1.0...v1.1.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **jwt:** check token_use and accept only allowlisted algorithms ([#68](https://github.com/vln-devsecops/node-http-api-authorizer/issues/68)) ([5c20cc6](https://github.com/vln-devsecops/node-http-api-authorizer/commit/5c20cc6ead3f09c8fac686048dd82bdfb9964304))
+
 ## [1.1.0](https://github.com/vln-devsecops/node-http-api-authorizer/compare/v1.1.0...v1.1.0) (2026-09-26)
 
 
