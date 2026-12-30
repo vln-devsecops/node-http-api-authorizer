@@ -24,4 +24,10 @@ jobs:
         uses: DavidAnson/markdownlint-cli2-action@v24
         with:
           config: .markdownlint.json
-          globs: '**/*.md'
+          # CHANGELOG.md is release-please's own generated output, not
+          # authored content: its standard format (two blank lines after a
+          # release heading, a repeated "Features" heading per release)
+          # breaks MD012 and MD024 on every release.
+          globs: |
+            **/*.md
+            !CHANGELOG.md
