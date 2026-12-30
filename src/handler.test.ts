@@ -4,7 +4,9 @@ import { JwtVerificationError } from './shared/jwt-verify'
 
 const verifyJwtMock = vi.hoisted(() => vi.fn())
 vi.mock('./shared/jwt-verify', async () => {
-  const actual = await vi.importActual<typeof import('./shared/jwt-verify')>('./shared/jwt-verify')
+  const actual = await vi.importActual<typeof import('./shared/jwt-verify')>(
+    './shared/jwt-verify',
+  )
   return { ...actual, verifyJwt: verifyJwtMock }
 })
 
@@ -12,7 +14,9 @@ const { handler } = await import('./handler')
 
 const ORIGIN_SECRET = 'shared-secret'
 
-function event(headers: Record<string, string | undefined>): APIGatewayRequestAuthorizerEventV2 {
+function event(
+  headers: Record<string, string | undefined>,
+): APIGatewayRequestAuthorizerEventV2 {
   return {
     headers,
   } as unknown as APIGatewayRequestAuthorizerEventV2
@@ -64,17 +68,26 @@ describe('handler', () => {
 
     it('rejects when the Authorization header is not a Bearer token', async () => {
       const result = await handler(
-        event({ 'x-origin-verify': ORIGIN_SECRET, authorization: 'Basic dXNlcjpwYXNz' }),
+        event({
+          'x-origin-verify': ORIGIN_SECRET,
+          authorization: 'Basic dXNlcjpwYXNz',
+        }),
       )
       expect(result).toEqual({ isAuthorized: false, context: {} })
       expect(verifyJwtMock).not.toHaveBeenCalled()
     })
 
     it('authorizes with forwarded claims on a valid token', async () => {
-      verifyJwtMock.mockResolvedValue({ tenantId: 't1', permissions: 'read,write' })
+      verifyJwtMock.mockResolvedValue({
+        tenantId: 't1',
+        permissions: 'read,write',
+      })
 
       const result = await handler(
-        event({ 'x-origin-verify': ORIGIN_SECRET, authorization: 'Bearer a.b.c' }),
+        event({
+          'x-origin-verify': ORIGIN_SECRET,
+          authorization: 'Bearer a.b.c',
+        }),
       )
 
       expect(result).toEqual({
@@ -83,6 +96,7 @@ describe('handler', () => {
       })
       expect(verifyJwtMock).toHaveBeenCalledWith('a.b.c', {
         issuerUrl: 'https://issuer.example.com',
+        algorithms: ['RS256'],
         audience: 'client-id',
         forwardClaims: ['tenantId', 'permissions'],
       })
@@ -92,21 +106,79 @@ describe('handler', () => {
       process.env.JWT_RESOURCE = 'admin-api'
       verifyJwtMock.mockResolvedValue({})
 
-      await handler(event({ 'x-origin-verify': ORIGIN_SECRET, authorization: 'Bearer a.b.c' }))
+      await handler(
+        event({
+          'x-origin-verify': ORIGIN_SECRET,
+          authorization: 'Bearer a.b.c',
+        }),
+      )
 
       expect(verifyJwtMock).toHaveBeenCalledWith('a.b.c', {
         issuerUrl: 'https://issuer.example.com',
+        algorithms: ['RS256'],
         audience: 'client-id',
         resource: 'admin-api',
         forwardClaims: ['tenantId', 'permissions'],
       })
     })
 
+    it('forwards JWT_TOKEN_USE and JWT_ALGORITHMS to verifyJwt when set', async () => {
+      process.env.JWT_TOKEN_USE = 'access'
+      process.env.JWT_ALGORITHMS = 'RS256,ES256'
+      verifyJwtMock.mockResolvedValue({})
+
+      await handler(
+        event({
+          'x-origin-verify': ORIGIN_SECRET,
+          authorization: 'Bearer a.b.c',
+        }),
+      )
+
+      expect(verifyJwtMock).toHaveBeenCalledWith('a.b.c', {
+        issuerUrl: 'https://issuer.example.com',
+        audience: 'client-id',
+        tokenUse: 'access',
+        algorithms: ['RS256', 'ES256'],
+        forwardClaims: ['tenantId', 'permissions'],
+      })
+    })
+
+    it('fails loudly, without verifying, when JWT_ALGORITHMS names a symmetric algorithm', async () => {
+      process.env.JWT_ALGORITHMS = 'HS256'
+
+      await expect(
+        handler(
+          event({
+            'x-origin-verify': ORIGIN_SECRET,
+            authorization: 'Bearer a.b.c',
+          }),
+        ),
+      ).rejects.toThrow('must not include HS256')
+      expect(verifyJwtMock).not.toHaveBeenCalled()
+    })
+
+    it('fails loudly when a required setting is missing', async () => {
+      delete process.env.JWT_ISSUER_URL
+
+      await expect(
+        handler(
+          event({
+            'x-origin-verify': ORIGIN_SECRET,
+            authorization: 'Bearer a.b.c',
+          }),
+        ),
+      ).rejects.toThrow('Missing required environment variable: JWT_ISSUER_URL')
+      expect(verifyJwtMock).not.toHaveBeenCalled()
+    })
+
     it('rejects when JWT verification fails', async () => {
       verifyJwtMock.mockRejectedValue(new JwtVerificationError('bad token'))
 
       const result = await handler(
-        event({ 'x-origin-verify': ORIGIN_SECRET, authorization: 'Bearer a.b.c' }),
+        event({
+          'x-origin-verify': ORIGIN_SECRET,
+          authorization: 'Bearer a.b.c',
+        }),
       )
 
       expect(result).toEqual({ isAuthorized: false, context: {} })
@@ -116,7 +188,12 @@ describe('handler', () => {
       verifyJwtMock.mockRejectedValue(new Error('network blip'))
 
       await expect(
-        handler(event({ 'x-origin-verify': ORIGIN_SECRET, authorization: 'Bearer a.b.c' })),
+        handler(
+          event({
+            'x-origin-verify': ORIGIN_SECRET,
+            authorization: 'Bearer a.b.c',
+          }),
+        ),
       ).rejects.toThrow('network blip')
     })
   })
